@@ -7,8 +7,10 @@ pass at the intended step.
 from __future__ import annotations
 
 import base64
+import importlib.metadata
 import importlib.util
 import io
+import platform
 import re
 import shutil
 import sys
@@ -579,6 +581,21 @@ def test_notebook_outside_the_repository_refreshes_its_downloads(
     assert len(requested) == len(set(requested)) == 9
     warned = "no se pudo actualizar" in capsys.readouterr().out
     assert warned is not online
+    assert definitions["environment_report"]["datos"] == f"descargados de {source.as_uri()}"
+
+
+def test_diagnostics_report_versions_and_data_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A molab rehearsal reads the real library versions from this panel."""
+    outputs, definitions = run_app(student_with(tmp_path), monkeypatch)
+    report = definitions["environment_report"]
+    assert report["python"] == platform.python_version()
+    for name in ("marimo", "duckdb", "polars", "pdfplumber", "pyarrow", "altair"):
+        assert report[name] == importlib.metadata.version(name), name
+    assert report["datos"] == "locales"
+    (panel,) = html_outputs(outputs, "Diagnóstico técnico")
+    assert importlib.metadata.version("duckdb") in panel
 
 
 def test_case_comparison_reports_a_missing_entity(

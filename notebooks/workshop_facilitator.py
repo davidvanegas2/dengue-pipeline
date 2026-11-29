@@ -281,7 +281,9 @@ def _():
         return _destination
 
     SIVIGILA_ORIGIN = path("sivigila_origin").read_text(encoding="utf-8").split()[0]
-    return SIVIGILA_ORIGIN, path
+    # False on molab, where only this .py file exists and the data comes from REPO_URL.
+    data_is_local = all((_root / _file).is_file() for _file in FILES.values())
+    return SIVIGILA_ORIGIN, data_is_local, path
 
 
 @app.cell(hide_code=True)
@@ -2395,6 +2397,30 @@ def _(checkpoint_2):
 def _(aggregation_ok, checkpoint_2, checkpoint_3):
     progress_summary(todo1_ok=checkpoint_2, todo2_ok=checkpoint_3 and aggregation_ok)
     return
+
+
+@app.cell(hide_code=True)
+def _(data_is_local):
+    # molab picks its own library versions; this panel shows which ones a session runs.
+    import platform as _platform
+    from importlib import metadata as _metadata
+
+    environment_report = {"python": _platform.python_version()}
+    for _name in ("marimo", "duckdb", "polars", "pdfplumber", "pyarrow", "altair"):
+        environment_report[_name] = _metadata.version(_name)
+    environment_report["datos"] = "locales" if data_is_local else f"descargados de {REPO_URL}"
+    mo.accordion(
+        {
+            "🔧 Diagnóstico técnico (para quien facilita)": mo.md(
+                "Si algo falla en molab, comparte esta tabla con quien facilita el taller.\n\n"
+                "| Componente | Versión u origen |\n|---|---|\n"
+                + "\n".join(
+                    f"| {_key} | `{_value}` |" for _key, _value in environment_report.items()
+                )
+            )
+        }
+    )
+    return (environment_report,)
 
 
 @app.function(hide_code=True)
