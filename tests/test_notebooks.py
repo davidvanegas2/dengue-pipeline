@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import io
+import re
 import shutil
 import sys
 import urllib.request
@@ -465,25 +466,30 @@ def _modified_facilitator(tmp_path: Path, replacements: list[tuple[str, str]]) -
     return path
 
 
+PNG_DATA_URL = re.compile(r"data:image/png;base64,([A-Za-z0-9+/=]+)")
+
+
 @pytest.mark.parametrize(
-    ("selection", "filename", "cover_page", "page_number"),
+    ("selection", "filename", "cover_page", "page_number", "pages"),
     [
-        ("Semana 26 (28 jun – 4 jul 2026)", "extracto_bes_2026_s26.pdf", False, 3),
-        ("Semana 27 (5 – 11 jul 2026)", "extracto_bes_2026_s27.pdf", False, 3),
+        ("Semana 26 (28 jun – 4 jul 2026)", "extracto_bes_2026_s26.pdf", False, 3, 6),
+        ("Semana 27 (5 – 11 jul 2026)", "extracto_bes_2026_s27.pdf", False, 3, 7),
         # Both real extracts have the table on page 3. A blank cover page moves it to
         # page 4, so a hard-coded page number cannot pass this case.
-        ("Semana 26 (28 jun – 4 jul 2026)", "extracto_bes_2026_s26.pdf", True, 4),
+        ("Semana 26 (28 jun – 4 jul 2026)", "extracto_bes_2026_s26.pdf", True, 4, 7),
     ],
 )
-def test_pdf_viewer_opens_on_the_table_page(
+def test_pdf_preview_shows_the_table_page_as_an_image(
     selection: str,
     filename: str,
     cover_page: bool,
     page_number: int,
+    pages: int,
     notebook_paths: Paths,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """molab refuses to show a PDF inside a frame, so the page is rendered as an image."""
     bulletin = notebook_paths.bulletins / filename
     if cover_page:
         pdf = pdfium.PdfDocument(bulletin.read_bytes())
@@ -498,12 +504,32 @@ def test_pdf_viewer_opens_on_the_table_page(
     outputs, definitions = run_app(notebook, monkeypatch, data_root=notebook_paths.root)
     assert definitions["checkpoint_1"] is True
     assert definitions["bulletin_page"] == page_number
-    # Check the rendered iframe, not the arguments: mo.pdf silently drops initial_page
-    # unless src is a URL. Headless runs embed the PDF as a data URL; a marimo server
-    # serves the same bytes as ./@file/<size>-<name>.pdf.
-    (viewer,) = html_outputs(outputs, "<iframe")
-    assert base64.b64encode(bulletin.read_bytes()).decode() in viewer
-    assert f"#page={page_number}&view=FitV" in viewer
+    assert definitions["pdf_page_picker"].value == page_number
+    assert definitions["bulletin_pdf"] == bulletin.read_bytes()
+    assert not html_outputs(outputs, "<iframe")
+    (preview,) = html_outputs(outputs, "data:image/png;base64,")
+    assert f"Página {page_number} de {pages}" in preview
+    assert "la zona resaltada" in preview
+    # The image is the table page with the within_bbox column highlighted, embedded in the
+    # page itself: nothing has to be served by the molab server.
+    table_box = definitions["table_bbox"](definitions["page"], definitions["title"])
+    expected = definitions["pdf_page_png"](bulletin.read_bytes(), page_number, table_box)
+    (encoded,) = PNG_DATA_URL.findall(preview)
+    assert base64.b64decode(encoded) == expected
+
+
+def test_pdf_preview_follows_the_page_picker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notebook = _modified_facilitator(tmp_path, [("value=bulletin_page,", "value=1,")])
+    outputs, definitions = run_app(notebook, monkeypatch)
+    (preview,) = html_outputs(outputs, "data:image/png;base64,")
+    assert "Página 1 de 6" in preview
+    assert "la tabla está en la página 3" in preview
+    assert "la zona resaltada" not in preview
+    (encoded,) = PNG_DATA_URL.findall(preview)
+    pdf_bytes = definitions["bulletin_pdf"]
+    assert base64.b64decode(encoded) == definitions["pdf_page_png"](pdf_bytes, 1)
 
 
 @pytest.mark.parametrize("online", [True, False], ids=["online", "offline"])

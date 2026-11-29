@@ -20,6 +20,7 @@ __generated_with = "0.25.2"
 app = marimo.App(width="medium", app_title="Taller · Del PDF a la tabla oro")
 
 with app.setup(hide_code=True):
+    import base64
     import html
     import io
     import json
@@ -173,6 +174,34 @@ def plot_signal(data: pl.DataFrame, cases: str, rainfall: str, title: str) -> al
     return alt.vconcat(
         _cases.properties(title=title, width=640, height=170),
         _rainfall.properties(width=640, height=110),
+    )
+
+
+@app.function(hide_code=True)
+def pdf_page_png(
+    pdf_bytes: bytes,
+    page_number: int,
+    highlight: tuple[float, float, float, float] | None = None,
+) -> bytes:
+    """Render one PDF page (numbered from 1) as PNG, optionally highlighting a box."""
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as _pdf:
+        _image = _pdf.pages[page_number - 1].to_image(resolution=110)
+        if highlight is not None:
+            _image.draw_rect(
+                highlight, fill=(255, 193, 7, 50), stroke=(230, 120, 0), stroke_width=3
+            )
+        _buffer = io.BytesIO()
+        _image.save(_buffer, format="PNG")
+    return _buffer.getvalue()
+
+
+@app.function(hide_code=True)
+def png_html(png: bytes, alt: str) -> mo.Html:
+    """Embed a PNG in the page itself, so showing it never depends on a served file."""
+    _source = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    return mo.Html(
+        f'<img src="{_source}" alt="{html.escape(alt)}" '
+        'style="width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 4px">'
     )
 
 
@@ -473,21 +502,6 @@ def _():
 
 
 @app.cell(hide_code=True)
-def _(path, bulletin_week, bulletin_page):
-    # mo.pdf only opens on initial_page when src is a URL string. Serve the file through
-    # marimo first (what mo.pdf does with a Path) and pass that URL instead.
-    _pdf_path = path(bulletin_week.value)
-    try:
-        from marimo._output.data.data import pdf as _serve_pdf
-
-        _src = _serve_pdf(_pdf_path.read_bytes()).url
-    except Exception:  # private marimo API that may change: fall back to page 1
-        _src = _pdf_path
-    mo.pdf(src=_src, initial_page=bulletin_page, height="55vh")
-    return
-
-
-@app.cell(hide_code=True)
 def _():
     bulletin_week = mo.ui.dropdown(
         {
@@ -499,6 +513,72 @@ def _():
     )
     bulletin_week
     return (bulletin_week,)
+
+
+@app.cell(hide_code=True)
+def _(bulletin_page, bulletin_week, path):
+    # The picker opens on the page where find_table found the table, for each bulletin.
+    bulletin_pdf = path(bulletin_week.value).read_bytes()
+    with pdfplumber.open(io.BytesIO(bulletin_pdf)) as _pdf:
+        _pages = len(_pdf.pages)
+    pdf_page_picker = mo.ui.slider(
+        start=1,
+        stop=_pages,
+        value=bulletin_page,
+        label="Página del PDF",
+        show_value=True,
+    )
+    return bulletin_pdf, pdf_page_picker
+
+
+@app.cell(hide_code=True)
+def _(
+    bulletin_page,
+    bulletin_pdf,
+    bulletin_week,
+    page,
+    path,
+    pdf_page_picker,
+    table_bbox,
+    title,
+):
+    # molab refuses to show a PDF inside a frame (what mo.pdf uses), so every page is
+    # rendered as an image. The table page highlights the column that within_bbox keeps.
+    _number = pdf_page_picker.value
+    _on_table_page = _number == bulletin_page
+    _filename = path(bulletin_week.value).name
+    _note = (
+        "la zona resaltada es la columna que conserva `within_bbox`"
+        if _on_table_page
+        else f"la tabla está en la página {bulletin_page}"
+    )
+    mo.vstack(
+        [
+            mo.hstack(
+                [
+                    pdf_page_picker,
+                    mo.download(
+                        data=bulletin_pdf,
+                        filename=_filename,
+                        mimetype="application/pdf",
+                        label="⬇️ Descargar el PDF original",
+                    ),
+                ],
+                justify="space-between",
+                align="center",
+            ),
+            png_html(
+                pdf_page_png(
+                    bulletin_pdf,
+                    _number,
+                    table_bbox(page, title) if _on_table_page else None,
+                ),
+                alt=f"Página {_number} de {_filename}",
+            ),
+            mo.md(f"Página {_number} de {pdf_page_picker.stop} · {_note}"),
+        ]
+    )
+    return
 
 
 @app.cell(hide_code=True)
