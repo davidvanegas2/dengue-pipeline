@@ -1934,10 +1934,18 @@ def _(checkpoint_3, con, final_gold, gold, missing_municipalities, set_flow):
     _present = _weekly["student_present"].fill_null(False) & _weekly["repo_present"].fill_null(
         False
     )
-    _differs = {
-        _name: ~(_present & _weekly[_column].eq_missing(_weekly[f"{_column}_repo"]))
-        for _name, _column in _pairs.items()
-    }
+
+    def _same(column: str) -> pl.Series:
+        _student, _repo = _weekly[column], _weekly[f"{column}_repo"]
+        if column != "mean_precipitation_mm":
+            return _student.eq_missing(_repo)
+        # Rainfall is rounded to two decimals, and DuckDB versions round halfway values
+        # differently (2.0.1 gives 24.8 for 24.805; 2.0.0, which built the official table,
+        # gave 24.81). molab may run either, so accept one hundredth.
+        _close = ((_student - _repo).abs() <= 0.01 + 1e-9).fill_null(False)
+        return _close | (_student.is_null() & _repo.is_null())
+
+    _differs = {_name: ~(_present & _same(_column)) for _name, _column in _pairs.items()}
     gold_mismatches = [_name for _name, _rows in _differs.items() if _rows.any()]
     gold_matches_repo = not gold_mismatches
     cases_match = "cases" not in gold_mismatches

@@ -651,6 +651,39 @@ def test_aggregation_checks_each_week_even_when_entity_averages_match(
 
 
 @pytest.mark.parametrize(
+    ("shift", "expected"),
+    [(0.01, True), (-0.01, True), (0.05, False)],
+    ids=["rounded-up", "rounded-down", "wrong-value"],
+)
+def test_aggregation_tolerates_rounding_of_the_official_table(
+    shift: float,
+    expected: bool,
+    notebook_paths: Paths,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A correct TODO 2 must pass when DuckDB rounds a halfway value the other way.
+
+    DuckDB 2.0.1 rounds 24.805 to 24.8 where 2.0.0, which built the official table, gave
+    24.81. molab may run either version, so one hundredth is tolerated and more is not.
+    """
+    official = notebook_paths.gold / "weekly_dengue_signal.parquet"
+    gold = pl.read_parquet(official).with_row_index()
+    shifted = gold.filter(pl.col("mean_precipitation_mm").is_not_null()).head(20)["index"]
+    gold.with_columns(
+        pl.when(pl.col("index").is_in(shifted.to_list()))
+        .then(pl.col("mean_precipitation_mm") + shift)
+        .otherwise(pl.col("mean_precipitation_mm"))
+        .alias("mean_precipitation_mm")
+    ).drop("index").write_parquet(official)
+    definitions = run_notebook(
+        student_with(tmp_path, *TODOS), monkeypatch, data_root=notebook_paths.root
+    )
+    assert definitions["cases_match"] is True
+    assert definitions["aggregation_ok"] is expected
+
+
+@pytest.mark.parametrize(
     ("edits", "mismatches"),
     [
         ([("sum(precipitation_mm) AS mm", "avg(precipitation_mm) AS mm")], ["rainfall"]),
