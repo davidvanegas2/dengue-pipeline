@@ -23,6 +23,7 @@ from typing import Any
 import polars as pl
 import pypdfium2 as pdfium
 import pytest
+from marimo._ast.app import InternalApp
 
 from dengue_pipeline.config import Paths
 
@@ -591,11 +592,28 @@ def test_diagnostics_report_versions_and_data_source(
     outputs, definitions = run_app(student_with(tmp_path), monkeypatch)
     report = definitions["environment_report"]
     assert report["python"] == platform.python_version()
-    for name in ("marimo", "duckdb", "polars", "pdfplumber", "pyarrow", "altair"):
+    libraries = ("marimo", "duckdb", "polars", "pdfplumber", "pypdfium2", "pillow", "pyarrow")
+    for name in (*libraries, "altair"):
         assert report[name] == importlib.metadata.version(name), name
     assert report["datos"] == "locales"
     (panel,) = html_outputs(outputs, "Diagnóstico técnico")
     assert importlib.metadata.version("duckdb") in panel
+
+
+def test_diagnostics_panel_does_not_wait_for_the_data() -> None:
+    """If the download from REPO_URL fails on molab, the panel must still show versions.
+
+    Headless runs stop at the first failing cell, but a live session keeps running every
+    cell that does not depend on it, so check the dependency graph instead.
+    """
+    spec = importlib.util.spec_from_file_location("nb_graph", ROOT / "notebooks" / "workshop.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    graph = InternalApp(module.app).graph
+    cell_of = {name: cell_id for cell_id, cell in graph.cells.items() for name in cell.defs}
+    assert cell_of["path"] not in graph.ancestors(cell_of["environment_report"])
 
 
 def test_case_comparison_reports_a_missing_entity(

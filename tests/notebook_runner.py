@@ -31,7 +31,7 @@ from typing import Any
 
 MARKER = "NOTEBOOK_RUNNER "
 CHECKPOINTS = ("numbers_ok", "checkpoint_1", "checkpoint_2", "checkpoint_3", "aggregation_ok")
-LIBRARIES = ("marimo", "duckdb", "polars", "pdfplumber", "pyarrow", "altair")
+LIBRARIES = ("marimo", "duckdb", "polars", "pdfplumber", "pypdfium2", "pillow", "pyarrow", "altair")
 REPO_URL_LINE = re.compile(r'^(\s*REPO_URL = )"[^"]*"$', re.MULTILINE)
 
 

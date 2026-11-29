@@ -42,6 +42,18 @@ with app.setup(hide_code=True):
     # When this notebook runs outside the repository (for example, in molab),
     # download data from GitHub. Update this URL if you use a fork or another branch.
     REPO_URL = "https://raw.githubusercontent.com/davidvanegas2/dengue-pipeline/main"
+    # Workshop files, relative to data_root() locally or to REPO_URL when downloaded.
+    FILES = {
+        "bulletin_26": "data/raw/boletines/extracto_bes_2026_s26.pdf",
+        "bulletin_27": "data/raw/boletines/extracto_bes_2026_s27.pdf",
+        "sivigila": "data/raw/sivigila/sivigila_dengue_piloto.csv",
+        "sivigila_origin": "data/raw/sivigila/ORIGEN.txt",
+        "ideam": "data/raw/ideam/precipitacion_diaria_piloto.parquet",
+        "divipola": "data/reference/divipola_piloto.csv",
+        "entities": "data/reference/entidades_territoriales_piloto.csv",
+        "alias": "data/reference/alias_municipios_ideam.csv",
+        "gold": "data/gold/weekly_dengue_signal.parquet",
+    }
 
     class TableGuide(NamedTuple):
         step: int
@@ -178,6 +190,16 @@ def plot_signal(data: pl.DataFrame, cases: str, rainfall: str, title: str) -> al
 
 
 @app.function(hide_code=True)
+def data_root() -> Path:
+    """Folder that holds data/ locally: DENGUE_REPO_ROOT, else the notebook's parent."""
+    _directory = mo.notebook_dir()
+    return Path(
+        os.environ.get("DENGUE_REPO_ROOT")
+        or (_directory.parent if _directory is not None else Path.cwd())
+    )
+
+
+@app.function(hide_code=True)
 def pdf_page_png(
     pdf_bytes: bytes,
     page_number: int,
@@ -237,23 +259,7 @@ def _():
 
 @app.cell(hide_code=True)
 def _():
-    FILES = {
-        "bulletin_26": "data/raw/boletines/extracto_bes_2026_s26.pdf",
-        "bulletin_27": "data/raw/boletines/extracto_bes_2026_s27.pdf",
-        "sivigila": "data/raw/sivigila/sivigila_dengue_piloto.csv",
-        "sivigila_origin": "data/raw/sivigila/ORIGEN.txt",
-        "ideam": "data/raw/ideam/precipitacion_diaria_piloto.parquet",
-        "divipola": "data/reference/divipola_piloto.csv",
-        "entities": "data/reference/entidades_territoriales_piloto.csv",
-        "alias": "data/reference/alias_municipios_ideam.csv",
-        "gold": "data/gold/weekly_dengue_signal.parquet",
-    }
-    # DENGUE_REPO_ROOT overrides the notebook's parent directory.
-    _directory = mo.notebook_dir()
-    _root = Path(
-        os.environ.get("DENGUE_REPO_ROOT")
-        or (_directory.parent if _directory is not None else Path.cwd())
-    )
+    _root = data_root()
     _cache = Path.home() / ".cache" / "dengue-workshop"
     _refreshed: set[str] = set()
 
@@ -285,9 +291,7 @@ def _():
         return _destination
 
     SIVIGILA_ORIGIN = path("sivigila_origin").read_text(encoding="utf-8").split()[0]
-    # False on molab, where only this .py file exists and the data comes from REPO_URL.
-    data_is_local = all((_root / _file).is_file() for _file in FILES.values())
-    return SIVIGILA_ORIGIN, data_is_local, path
+    return SIVIGILA_ORIGIN, path
 
 
 @app.cell(hide_code=True)
@@ -2395,15 +2399,19 @@ def _(aggregation_ok, checkpoint_2, checkpoint_3):
 
 
 @app.cell(hide_code=True)
-def _(data_is_local):
+def _():
     # molab picks its own library versions; this panel shows which ones a session runs.
+    # It does not wait for the data cells, so it still appears when a download fails.
     import platform as _platform
     from importlib import metadata as _metadata
 
     environment_report = {"python": _platform.python_version()}
-    for _name in ("marimo", "duckdb", "polars", "pdfplumber", "pyarrow", "altair"):
+    _libraries = ("marimo", "duckdb", "polars", "pdfplumber", "pypdfium2", "pillow", "pyarrow")
+    for _name in (*_libraries, "altair"):
         environment_report[_name] = _metadata.version(_name)
-    environment_report["datos"] = "locales" if data_is_local else f"descargados de {REPO_URL}"
+    # On molab only this .py file exists, so every file comes from REPO_URL.
+    _local = all((data_root() / _file).is_file() for _file in FILES.values())
+    environment_report["datos"] = "locales" if _local else f"descargados de {REPO_URL}"
     mo.accordion(
         {
             "🔧 Diagnóstico técnico (para quien facilita)": mo.md(

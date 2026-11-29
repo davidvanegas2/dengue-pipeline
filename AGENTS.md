@@ -38,7 +38,8 @@ uv manages Python (version in `.python-version`). `make` wraps everything; on Wi
 - `uv run pytest -m molab`: the molab stand-in. Runs `notebooks/workshop.py` alone in an empty
   folder, in fresh uv environments built from its PEP 723 header (lowest and highest allowed
   versions), downloading data from `REPO_URL`. Needs uv and internet; set `WORKSHOP_REPO_URL`
-  to the raw URL of the commit under test, otherwise data comes from `main`.
+  to the raw URL of the commit under test, otherwise data comes from `main`. After a molab
+  rehearsal, put the versions from the notebook's diagnostics panel in `MOLAB_OBSERVED`.
 
 Before finishing a change: `make format && make lint && make test-fast`. CI runs `make lint`,
 pytest without network tests (slow ones included), and `dengue-pipeline run`;

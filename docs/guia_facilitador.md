@@ -28,8 +28,9 @@ hay que repetir la aceptación visual y el ensayo con participantes sobre esta v
 **Decisión del 28 de noviembre: el taller se hace en molab.** Las participantes abren el
 notebook en el navegador y el código corre en los servidores de marimo, así que no
 importa si usan Windows, macOS o Linux. La instalación local queda como plan B y para la
-hackathon. El primer ensayo en molab mostró dos fallas que no ocurrían en local; ya están
-corregidas:
+hackathon. El primer ensayo en molab mostró la primera de estas fallas; la segunda apareció
+al ejecutar el notebook como lo hace molab, con las librerías más nuevas. Ninguna ocurría en
+local y las dos ya están corregidas:
 
 * **El visor del PDF no cargaba** (Chrome mostraba un documento con cara triste): molab no
   muestra un PDF dentro de un marco. Ahora cada página se muestra como imagen. Abre en la
@@ -108,7 +109,8 @@ Si falla una sola vez por la red, vuelve a ejecutarlo antes de investigar.
          **Server**; corrige el README si cambiaron.
       2. Anota cuánto tarda en ejecutarse todo y si molab pide instalar paquetes.
       3. Al final del notebook abre **🔧 Diagnóstico técnico** y copia la tabla de
-         versiones: se agrega al ensayo automático para probar exactamente ese entorno.
+         versiones. Va en `MOLAB_OBSERVED`, en `tests/test_molab_standin.py` (hay un
+         ejemplo comentado), para que el ensayo automático pruebe exactamente ese entorno.
       4. En la sección 3, comprueba que la página del PDF se ve como imagen en la página de
          la tabla (3 de 6 en la semana 26, 3 de 7 en la 27), que el selector recorre las
          demás páginas y que el botón descarga el PDF.
