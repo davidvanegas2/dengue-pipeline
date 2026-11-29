@@ -105,8 +105,8 @@ def test_student_notebook_runs_like_molab(resolution: str, python: str, tmp_path
         # The PDF is shown as an image; molab refuses to display it inside a frame.
         assert report["iframes"] == 0, variant
         assert report["pdf_images"] >= 1, variant
-        # The ML download serves the official table even if no exercise is solved.
-        assert report["ml_export_sha256"] == official, variant
+        # The gold download serves the official table even if no exercise is solved.
+        assert report["gold_export_sha256"] == official, variant
     assert reports["initial"]["checkpoints"] == {
         "numbers_ok": True,
         "checkpoint_1": True,

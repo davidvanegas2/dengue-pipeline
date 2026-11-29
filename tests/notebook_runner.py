@@ -56,7 +56,7 @@ def run_variant(
         "versions": {"python": platform.python_version()}
         | {name: metadata.version(name) for name in LIBRARIES},
         "checkpoints": {},
-        "ml_export_sha256": None,
+        "gold_export_sha256": None,
         "pdf_images": 0,
         "iframes": 0,
         "error": None,
@@ -85,8 +85,8 @@ def run_variant(
     defs = dict(definitions)
     texts = [str(getattr(output, "text", "")) for output in outputs]
     report["checkpoints"] = {name: defs.get(name, "not executed") for name in CHECKPOINTS}
-    if isinstance(defs.get("ml_export"), bytes):
-        report["ml_export_sha256"] = hashlib.sha256(defs["ml_export"]).hexdigest()
+    if isinstance(defs.get("gold_export"), bytes):
+        report["gold_export_sha256"] = hashlib.sha256(defs["gold_export"]).hexdigest()
     report["pdf_images"] = sum("data:image/png;base64," in text for text in texts)
     report["iframes"] = sum("<iframe" in text for text in texts)
     return report
